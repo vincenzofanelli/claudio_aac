@@ -6,7 +6,7 @@ self.addEventListener('install', function(e) {
       return c.addAll(['./']);
     }).catch(function() {})
   );
-  self.skipWaiting();
+  self.skipWaiting(); // attiva subito il nuovo SW senza aspettare che le tab esistenti si chiudano
 });
 
 self.addEventListener('activate', function(e) {
@@ -48,4 +48,8 @@ self.addEventListener('fetch', function(e) {
       });
     })
   );
+});
+
+self.addEventListener('message', function(e) {
+  if (e.data === 'skipWaiting') self.skipWaiting();
 });

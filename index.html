@@ -561,8 +561,8 @@ body.tablet-mode .aac-well{transform:scale(1)}
 <body>
 
 <!-- Banner aggiornamento SW -->
-<div id="sw-update-banner" style="display:none;position:fixed;top:0;left:0;right:0;z-index:9999;background:#1a56cc;color:white;text-align:center;padding:10px 16px;font-size:15px;font-weight:600;box-shadow:0 2px 8px rgba(0,0,0,0.3);">
-  🔄 Aggiornamento disponibile — <button onclick="location.reload()" style="margin-left:10px;padding:4px 14px;background:white;color:#1a56cc;border:none;border-radius:6px;font-weight:700;font-size:14px;cursor:pointer;">Ricarica ora</button>
+<div id="sw-update-banner" style="display:none;position:fixed;top:0;left:0;right:0;z-index:9999;background:#f1c40f;color:#333;text-align:center;padding:10px 16px;font-size:15px;font-weight:600;box-shadow:0 2px 8px rgba(0,0,0,0.3);">
+  🔄 Aggiornamento disponibile — <button onclick="location.reload()" style="margin-left:10px;padding:4px 14px;background:#333;color:#f1c40f;border:none;border-radius:6px;font-weight:700;font-size:14px;cursor:pointer;">Installa ora</button>
 </div>
 
 <div id="app">
@@ -610,7 +610,7 @@ body.tablet-mode .aac-well{transform:scale(1)}
     <button onclick="fermaScan();if(window.speechSynthesis)window.speechSynthesis.cancel();goHome();" style="width:80px;height:80px;border-radius:50%;background:#1a56cc;color:white;border:none;font-size:32px;box-shadow:0 4px 12px rgba(0,0,0,0.3);cursor:pointer;touch-action:manipulation;">🏠</button>
   </div>
   <div id="tablet-settings-fixed" style="display:none;position:fixed;bottom:20px;right:20px;z-index:600;">
-    <button onclick="fermaScan();if(window.speechSynthesis)window.speechSynthesis.cancel();openSettingsPin();" style="width:60px;height:60px;border-radius:50%;background:#888;color:white;border:none;font-size:24px;box-shadow:0 4px 12px rgba(0,0,0,0.3);cursor:pointer;touch-action:manipulation;">⚙️</button>
+    <button id="tablet-btn-settings" onclick="fermaScan();if(window.speechSynthesis)window.speechSynthesis.cancel();openSettingsPin();" style="width:60px;height:60px;border-radius:50%;background:#888;color:white;border:none;font-size:24px;box-shadow:0 4px 12px rgba(0,0,0,0.3);cursor:pointer;touch-action:manipulation;">⚙️</button>
   </div>
 
   <!-- HOME -->
@@ -5873,24 +5873,36 @@ if ('serviceWorker' in navigator) {
   var verEl = document.getElementById('app-version-label');
   if (verEl) verEl.textContent = APP_VERSION;
 
-  // Quando il SW cambia (nuovo SW prende controllo) → mostra banner ricarica
+  // Flag: true solo durante un aggiornamento reale (non il primo install)
+  // Serve a distinguere il controllerchange del primo install da quello di un update,
+  // evitando un loop di ricaricamenti alla prima apertura dell'app.
+  var _swUpdatePending = false;
+
+  // Quando il nuovo SW prende il controllo → ricarica automatica silenziosa
   navigator.serviceWorker.addEventListener('controllerchange', function() {
-    var banner = document.getElementById('sw-update-banner');
-    if (banner) banner.style.display = 'block';
+    if (_swUpdatePending) location.reload();
   });
 
   navigator.serviceWorker.register('./sw.js').then(function(reg) {
-    // Controlla subito se c'è un aggiornamento disponibile
-    reg.update();
-    // Se arriva un nuovo SW in waiting, forza skipWaiting dopo che è pronto
+    // Caso edge: SW già in attesa (tab rimasta aperta mentre veniva pubblicato un update)
+    if (reg.waiting && navigator.serviceWorker.controller) {
+      _swUpdatePending = true;
+      reg.waiting.postMessage('skipWaiting'); // il sw.js ascolta questo messaggio
+    }
+    // Controlla proattivamente gli aggiornamenti ogni volta che l'app torna in primo piano
+    document.addEventListener('visibilitychange', function() {
+      if (!document.hidden) reg.update();
+    });
+    // Rileva un nuovo SW in installazione
     reg.addEventListener('updatefound', function() {
+      if (!navigator.serviceWorker.controller) return; // primo install: non ricaricare
       var newSW = reg.installing;
       if (!newSW) return;
       newSW.addEventListener('statechange', function() {
-        if (newSW.state === 'installed' && navigator.serviceWorker.controller) {
-          // Nuovo SW installato, il vecchio ancora attivo: mostra banner
-          var banner = document.getElementById('sw-update-banner');
-          if (banner) banner.style.display = 'block';
+        if (newSW.state === 'installed') {
+          _swUpdatePending = true;
+          // skipWaiting è già chiamato nell'install handler del sw.js →
+          // il SW si attiverà da solo → controllerchange → location.reload()
         }
       });
     });
