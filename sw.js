@@ -1,4 +1,4 @@
-var CACHE = 'claudio-aac-v33';
+var CACHE = 'claudio-aac-v34';
 
 self.addEventListener('install', function(e) {
   e.waitUntil(
@@ -19,9 +19,7 @@ self.addEventListener('activate', function(e) {
 });
 
 self.addEventListener('fetch', function(e) {
-  // Per le richieste di navigazione (il documento HTML principale):
-  // network-first → se online prende la versione aggiornata da GitHub,
-  // se offline usa la copia in cache.
+  // Navigazione (documento HTML principale): network-first → fallback cache
   if (e.request.mode === 'navigate') {
     e.respondWith(
       fetch(e.request).then(function(nr) {
@@ -36,7 +34,7 @@ self.addEventListener('fetch', function(e) {
     );
     return;
   }
-  // Per tutte le altre risorse: cache-first (comportamento precedente)
+  // Tutte le altre risorse: cache-first → network → errore pulito
   e.respondWith(
     caches.match(e.request).then(function(r) {
       return r || fetch(e.request).then(function(nr) {
@@ -46,7 +44,7 @@ self.addEventListener('fetch', function(e) {
         }
         return nr;
       }).catch(function() {
-        return caches.match('./');
+        return Response.error();
       });
     })
   );
