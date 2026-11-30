@@ -668,7 +668,7 @@ body.tablet-mode .aac-well{transform:scale(1)}
 
     <!-- DOWNLOAD E IMPOSTAZIONI -->
     <div id="stats-bar-empty" style="margin-top:1.5rem;border-top:1px solid #eee;padding-top:1rem;display:block">
-      <button class="download-btn" onclick="downloadApp()">⬇️ Scarica app (per condividerla)</button>
+      <button class="download-btn" id="download-btn-main" onclick="downloadApp()">⬇️ Scarica o aggiorna app</button>
       <button class="settings-btn" onclick="openSettingsPin()">⚙️ Impostazioni</button>
     </div>
 
@@ -688,7 +688,7 @@ body.tablet-mode .aac-well{transform:scale(1)}
       <div class="stats-grid" id="stats-grid"></div>
       <div class="session-count" id="session-count"></div>
       <button class="export-btn" onclick="exportData()">Scarica dati sessioni</button>
-      <button class="download-btn" onclick="downloadApp()">⬇️ Scarica app (aggiornata)</button>
+      <button class="download-btn" id="download-btn-stats" onclick="downloadApp()">⬇️ Scarica o aggiorna app</button>
       <button class="settings-btn" onclick="openSettingsPin()">⚙️ Impostazioni</button>
       <button class="reset-btn" onclick="resetData()">Cancella tutti i dati</button>
     </div>
@@ -3357,7 +3357,7 @@ function doDownload(withData) {
   var url = URL.createObjectURL(blob);
   var a = document.createElement('a');
   a.href = url;
-  a.download = withData ? 'Claudio_v33_con_dati.html' : 'Claudio_v33_base.html';
+  a.download = withData ? ('Claudio_v' + APP_VERSION + '_con_dati.html') : ('Claudio_v' + APP_VERSION + '_base.html');
   a.click();
   URL.revokeObjectURL(url);
 }
@@ -5865,6 +5865,51 @@ document.addEventListener('visibilitychange', function() {
     var ok = await _audioApriMicrofono();
     if (ok) _audioAvviaAscoltoConferma();
   }
+})();
+
+// ── VERIFICA VERSIONE REMOTA ───────────────────────────────────────────────────
+// Confronta la versione in esecuzione (APP_VERSION) con quella pubblicata su
+// GitHub, leggendo il numero direttamente da sw.js (file piccolo, già mantenuto).
+// Se la versione remota è più alta → i bottoni "Scarica o aggiorna app" diventano
+// gialli e, premendoli, ricaricano la pagina per ottenere il nuovo HTML.
+(function() {
+  var _aggiornamentoDisponibile = false;
+
+  function _segnalaVersioneNuova() {
+    if (_aggiornamentoDisponibile) return; // già segnalato
+    _aggiornamentoDisponibile = true;
+    ['download-btn-main', 'download-btn-stats'].forEach(function(id) {
+      var btn = document.getElementById(id);
+      if (!btn) return;
+      btn.style.background    = '#f1c40f';
+      btn.style.color         = '#333';
+      btn.style.fontWeight    = '700';
+      btn.style.border        = '2px solid #d4a800';
+      btn.textContent         = '🔄 Versione nuova disponibile';
+      btn.onclick             = function() { location.reload(); };
+    });
+  }
+
+  function _verificaVersioneRemota() {
+    if (!navigator.onLine) return;
+    fetch('./sw.js?_=' + Date.now(), { cache: 'no-store' })
+      .then(function(r) { return r.text(); })
+      .then(function(testo) {
+        var m = testo.match(/claudio-aac-v(\d+)/);
+        if (!m) return;
+        var remota = parseInt(m[1], 10);
+        var locale = parseInt(APP_VERSION, 10);
+        if (remota > locale) _segnalaVersioneNuova();
+      })
+      .catch(function() {});
+  }
+
+  // Controlla all'apertura
+  _verificaVersioneRemota();
+  // Ricontrolla ogni volta che l'app torna in primo piano (es. dopo aver aperto altra app)
+  document.addEventListener('visibilitychange', function() {
+    if (!document.hidden) _verificaVersioneRemota();
+  });
 })();
 
 // ── WAKE LOCK: mantiene lo schermo acceso mentre l'app è in primo piano ──────
