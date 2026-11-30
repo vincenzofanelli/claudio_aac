@@ -1,4 +1,4 @@
-var CACHE = 'claudio-aac-v34';
+var CACHE = 'claudio-aac-v35';
 
 self.addEventListener('install', function(e) {
   e.waitUntil(

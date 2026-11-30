@@ -1508,7 +1508,7 @@ if (navigator.storage && navigator.storage.persist) {
   navigator.storage.persist(); // se concesso, i dati sopravvivono alla cancellazione massiva della cache
 }
 
-var APP_VERSION = '33';
+var APP_VERSION = '35';
 
 var _settingsModificati = false; // flag: impostazioni cambiate da quando è aperta la schermata settings
 
@@ -5865,6 +5865,96 @@ document.addEventListener('visibilitychange', function() {
     var ok = await _audioApriMicrofono();
     if (ok) _audioAvviaAscoltoConferma();
   }
+})();
+
+// ── WAKE LOCK: mantiene lo schermo acceso mentre l'app è in primo piano ──────
+// Evita che lo schermo si spenga per timeout di sistema mentre Claudio usa l'app.
+// Il lock viene rilasciato automaticamente dal browser quando la pagina va in
+// background, e riacquisito ogni volta che torna visibile.
+(function() {
+  var _wakeLock = null;
+
+  function _richiestaWakeLock() {
+    if (!('wakeLock' in navigator)) return; // browser non supportato
+    navigator.wakeLock.request('screen').then(function(wl) {
+      _wakeLock = wl;
+      _wakeLock.addEventListener('release', function() { _wakeLock = null; });
+    }).catch(function() {}); // es. scheda in background al momento della richiesta
+  }
+
+  // Richiedi subito all'apertura
+  _richiestaWakeLock();
+
+  // Riacquista ogni volta che la pagina torna visibile (schermo riacceso, app in primo piano)
+  document.addEventListener('visibilitychange', function() {
+    if (!document.hidden) _richiestaWakeLock();
+  });
+})();
+
+// ── INPUT FISICO: switch / pulsante / gamepad ──────────────────────────────
+// Gestisce pulsanti fisici collegati via USB (OTG) o Bluetooth.
+// Due varianti supportate:
+//   1. Switch USB che emulano tastiera → evento keydown (Space o Invio)
+//   2. Controller / gamepad → Gamepad API
+// La pressione attiva la selezione nello scan corrente senza toccare lo schermo.
+(function() {
+  function _premutoPulsante() {
+    // Scan categorie / home attivo
+    if (_scanCats && _scanCats.length) {
+      _overlayTocco({}); // già include debounce (_overlayToccoInCorso) e blocco audio (_leggiTestoAttivo)
+      return;
+    }
+    // Scan tastiera attivo
+    if (typeof _scanRighe !== 'undefined' && _scanRighe && _scanRighe.length) {
+      confermaTastScan();
+      return;
+    }
+    // Nessun scan attivo: tasto ignorato
+  }
+
+  // 1. Tastiera (switch USB che emulano Space o Invio)
+  document.addEventListener('keydown', function(e) {
+    if (e.key !== ' ' && e.key !== 'Enter') return;
+    var tag = e.target && e.target.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return; // non interferire con input testo
+    // Intercetta solo se uno scan è in corso
+    var scanAttivo = (_scanCats && _scanCats.length) ||
+                     (typeof _scanRighe !== 'undefined' && _scanRighe && _scanRighe.length);
+    if (!scanAttivo) return;
+    e.preventDefault();
+    _premutoPulsante();
+  });
+
+  // 2. Gamepad API (controller da gaming via USB o Bluetooth)
+  var _gpState = {};
+  var _gpLoop  = null;
+
+  function _avviaGpLoop() {
+    if (_gpLoop) return;
+    _gpLoop = setInterval(function() {
+      var gps = navigator.getGamepads ? navigator.getGamepads() : [];
+      for (var i = 0; i < gps.length; i++) {
+        var gp = gps[i];
+        if (!gp) continue;
+        for (var j = 0; j < gp.buttons.length; j++) {
+          var key = i + '_' + j;
+          var premuto = gp.buttons[j].pressed;
+          if (premuto && !_gpState[key]) _premutoPulsante(); // solo sul fronte di salita
+          _gpState[key] = premuto;
+        }
+      }
+    }, 50);
+  }
+
+  window.addEventListener('gamepadconnected', function() {
+    _avviaGpLoop();
+  });
+  window.addEventListener('gamepaddisconnected', function() {
+    var gps = navigator.getGamepads ? navigator.getGamepads() : [];
+    var ancora = false;
+    for (var i = 0; i < gps.length; i++) { if (gps[i]) ancora = true; }
+    if (!ancora && _gpLoop) { clearInterval(_gpLoop); _gpLoop = null; _gpState = {}; }
+  });
 })();
 
 // ── SERVICE WORKER PER OFFLINE ──
