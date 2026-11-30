@@ -5875,6 +5875,22 @@ document.addEventListener('visibilitychange', function() {
 (function() {
   var _aggiornamentoDisponibile = false;
 
+  function _aggiornaApp() {
+    // Svuota SW e cache prima di ricaricare: evita che il vecchio SW serva la pagina cached
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.getRegistrations()
+        .then(function(regs) {
+          regs.forEach(function(r) { if (r.waiting) r.waiting.postMessage('skipWaiting'); });
+          return Promise.all(regs.map(function(r) { return r.unregister(); }));
+        })
+        .then(function() { return caches.keys(); })
+        .then(function(keys) { return Promise.all(keys.map(function(k) { return caches.delete(k); })); })
+        .then(function() { location.reload(); });
+    } else {
+      location.reload();
+    }
+  }
+
   function _segnalaVersioneNuova() {
     if (_aggiornamentoDisponibile) return; // già segnalato
     _aggiornamentoDisponibile = true;
@@ -5886,7 +5902,7 @@ document.addEventListener('visibilitychange', function() {
       btn.style.fontWeight    = '700';
       btn.style.border        = '2px solid #d4a800';
       btn.textContent         = '🔄 Versione nuova disponibile';
-      btn.onclick             = function() { location.reload(); };
+      btn.onclick             = _aggiornaApp;
     });
   }
 
